@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Chặn popup Shopee/TikTok Shop trên web đọc truyện
 // @namespace    chan-popup-shopee-tiktok
-// @version      1.7.1
+// @version      1.8.0
 // @description  Chặn các cú bấm bị cướp sang Shopee, TikTok Shop, Lazada: popup, nút "Close" giả, nút "Chương sau" bị gài link, tab mới tự bật, hình nổi (bóng, vợt...) đè lên truyện.
 // @updateURL    https://raw.githubusercontent.com/melaniedang/Web-ch-n-qu-ng-c-o/claude/block-mobile-ad-popups-yujame/chan-popup.user.js
 // @downloadURL  https://raw.githubusercontent.com/melaniedang/Web-ch-n-qu-ng-c-o/claude/block-mobile-ad-popups-yujame/chan-popup.user.js
@@ -17,7 +17,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '1.7.1';
+  const VERSION = '1.8.0';
   // Báo lỗi ra màn hình (để chụp gửi lại khi script không chạy được)
   function showBadge(msg, color) {
     const draw = () => {
@@ -500,6 +500,23 @@
     return [...(el.querySelectorAll ? el.querySelectorAll('*') : [])].slice(0, 800)
       .some((n) => n.shadowRoot && n.shadowRoot.querySelector(sel));
   }
+  // Có nút đóng (✕, ×, "close", "đóng") – tìm cả trong shadow DOM
+  const CLOSE_GLYPH = /^[×✕✖✗xX╳⨯🗙]$/;
+  function hasCloseMark(el) {
+    const roots = [el];
+    if (el.shadowRoot) roots.push(el.shadowRoot);
+    [...el.querySelectorAll('*')].slice(0, 400).forEach((n) => n.shadowRoot && roots.push(n.shadowRoot));
+    for (const r of roots) {
+      const nodes = r === el ? [el].concat([...el.querySelectorAll('*')]) : [...r.querySelectorAll('*')];
+      for (const n of nodes.slice(0, 400)) {
+        const t = (n.childElementCount === 0 ? (n.textContent || '').trim() : '');
+        if (t && CLOSE_GLYPH.test(t)) return true;
+        const lab = (n.getAttribute && ((n.getAttribute('aria-label') || '') + ' ' + (n.getAttribute('title') || '') + ' ' + (typeof n.className === 'string' ? n.className : '') + ' ' + (n.id || ''))) || '';
+        if (/(^|[\s_-])(close|dismiss|đóng|btn-x)([\s_-]|$)/i.test(lab)) return true;
+      }
+    }
+    return false;
+  }
   function isScamPopup(el) {
     return SCAM_TEXT.test(deepText(el).slice(0, 6000));
   }
@@ -510,6 +527,12 @@
     if (el.matches('a[href]') && sameSite(el.getAttribute('href'))) return false;
     if ([...el.querySelectorAll('a[href]')].some((a) => sameSite(a.getAttribute('href') || a.href))) return false;
     if (el.querySelector('input,select,textarea')) return false;
+    // Banner kiểu "thông báo" (in-page push): khung nổi nhỏ + có nút ✕ + không có link của web
+    {
+      const rr = el.getBoundingClientRect();
+      const va = window.innerWidth * window.innerHeight;
+      if (rr.width * rr.height < va * 0.2 && rr.width > 30 && rr.height > 20 && hasCloseMark(el)) return true;
+    }
     const text = (el.innerText || '').replace(/[\s×✕xX]/g, '');
     if (text.length > 25) return false;
     const imgs = el.querySelectorAll('img').length;
