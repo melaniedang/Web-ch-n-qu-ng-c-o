@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Chặn popup Shopee/TikTok Shop trên web đọc truyện
 // @namespace    chan-popup-shopee-tiktok
-// @version      1.10.0
+// @version      1.11.0
 // @description  Chặn các cú bấm bị cướp sang Shopee, TikTok Shop, Lazada: popup, nút "Close" giả, nút "Chương sau" bị gài link, tab mới tự bật, hình nổi (bóng, vợt...) đè lên truyện.
 // @updateURL    https://raw.githubusercontent.com/melaniedang/Web-ch-n-qu-ng-c-o/claude/block-mobile-ad-popups-yujame/chan-popup.user.js
 // @downloadURL  https://raw.githubusercontent.com/melaniedang/Web-ch-n-qu-ng-c-o/claude/block-mobile-ad-popups-yujame/chan-popup.user.js
@@ -17,7 +17,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '1.10.0';
+  const VERSION = '1.11.0';
   // Báo lỗi ra màn hình (để chụp gửi lại khi script không chạy được)
   function showBadge(msg, color) {
     const draw = () => {
@@ -570,6 +570,13 @@
     // Giữ lại thanh menu, nút chuyển chương, ô tìm kiếm... của web
     if (el.matches('a[href]') && sameSite(el.getAttribute('href'))) return false;
     if ([...el.querySelectorAll('a[href]')].some((a) => sameSite(a.getAttribute('href') || a.href))) return false;
+    // Video nổi (quảng cáo video, kể cả toàn màn hình) – web truyện không có video nổi
+    if (deepQuery(el, 'video')) return true;
+    // Khung nổi chứa iframe của web khác (quảng cáo nhúng)
+    {
+      const fr = [...el.querySelectorAll('iframe')];
+      if (fr.some((f) => isCrossSite(f.src || '') || !f.getAttribute('src'))) return true;
+    }
     // Hộp thoại giả (cùng khuôn: icon + chữ + nút ĐƯỢC RỒI + ✕), đổi nội dung bao nhiêu cũng bắt
     {
       const rr = el.getBoundingClientRect();
@@ -578,6 +585,12 @@
           (hasCloseMark(el) || deepQuery(el, 'img,svg,picture,canvas'))) return true;
     }
     if (el.querySelector('input,select,textarea')) return false;
+    // Quảng cáo xen ngang toàn màn hình có nút ✕ (không có link/ô nhập của web)
+    {
+      const rr = el.getBoundingClientRect();
+      const va = window.innerWidth * window.innerHeight;
+      if (rr.width * rr.height >= va * 0.5 && hasCloseMark(el)) return true;
+    }
     // Banner kiểu "thông báo" (in-page push): khung nổi nhỏ + có nút ✕ + không có link của web
     {
       const rr = el.getBoundingClientRect();
@@ -629,9 +642,16 @@
         if (!root || roots.has(chain[0]) || root.style.getPropertyValue('display') === 'none') continue;
         roots.add(chain[0]);
         // Xét cả khung bên trong (popup nằm trên lớp nền phủ kín màn hình)
-        const bad = looksLikeAd(root) || chain.slice(0, -1).some((c) => looksLikeAd(c));
+        // Khung ngoài là giao diện của web (có ô nhập / link nội bộ: tìm kiếm, đăng nhập, menu) → không xét bên trong
+        const siteUI = hasSiteLinks(root) || !!root.querySelector('input:not([type=checkbox]),select,textarea');
+        const va = window.innerWidth * window.innerHeight;
+        const inner = siteUI ? [] : chain.slice(0, -1).filter((c) => {
+          const rc = c.getBoundingClientRect();
+          return rc.width * rc.height >= va * 0.03; // bỏ qua nút nhỏ (micro, hiện mật khẩu...)
+        });
+        const bad = looksLikeAd(root) || inner.some((c) => looksLikeAd(c));
         if (bad) {
-          const target = hasSiteLinks(root) ? chain.find((c) => looksLikeAd(c)) || root : root;
+          const target = root;
           target.style.setProperty('display', 'none', 'important');
           hiddenCount++;
           if (hiddenCount <= 3) toast('Đã ẩn quảng cáo nổi');
