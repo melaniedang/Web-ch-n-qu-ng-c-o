@@ -50,6 +50,7 @@ Mở `chan-popup.user.js`, thêm 1 dòng vào danh sách `BLOCKED`, ví dụ `/(
 7. Script của mạng quảng cáo popunder: danh sách đã biết + tự nhận diện domain rác (đuôi `.online`, `.xyz`, `.top`..., tên kiểu `aj1559`), script gắn `data-cfasync="false"`.
 
 ## Lịch sử cập nhật
+- 1.9.0: bắt popup giả "Hãy chứng minh bạn là người / ĐƯỢC RỒI" và popup nằm trên lớp nền phủ kín màn hình. Không đụng tới ô xác nhận thật của web (nằm trong nội dung chương).
 - 1.8.0: ẩn banner kiểu "thông báo" nhỏ ở góc màn hình (có nút ✕, tiêu đề kiểu bài báo).
 - 1.7.0: KHOÁ NÚT CHUYỂN CHƯƠNG — bấm link nội bộ là đi thẳng, quảng cáo không chen vào được. Đổi lại link bị tráo, chặn link trong suốt phủ lên nút, vá window.open lấy từ iframe ẩn. Dòng xanh hiển thị Safari có hỗ trợ chặn chuyển trang hay không.
 - 1.6.0: bắt popup quảng cáo giấu nội dung trong iframe / shadow DOM (popup "Tôi là con người" trên Safari). Hiện dòng xanh khi script chạy, dòng đỏ khi lỗi.

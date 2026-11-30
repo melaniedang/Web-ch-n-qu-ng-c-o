@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Chặn popup Shopee/TikTok Shop trên web đọc truyện
 // @namespace    chan-popup-shopee-tiktok
-// @version      1.8.0
+// @version      1.9.0
 // @description  Chặn các cú bấm bị cướp sang Shopee, TikTok Shop, Lazada: popup, nút "Close" giả, nút "Chương sau" bị gài link, tab mới tự bật, hình nổi (bóng, vợt...) đè lên truyện.
 // @updateURL    https://raw.githubusercontent.com/melaniedang/Web-ch-n-qu-ng-c-o/claude/block-mobile-ad-popups-yujame/chan-popup.user.js
 // @downloadURL  https://raw.githubusercontent.com/melaniedang/Web-ch-n-qu-ng-c-o/claude/block-mobile-ad-popups-yujame/chan-popup.user.js
@@ -17,7 +17,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '1.8.0';
+  const VERSION = '1.9.0';
   // Báo lỗi ra màn hình (để chụp gửi lại khi script không chạy được)
   function showBadge(msg, color) {
     const draw = () => {
@@ -467,6 +467,25 @@
   function sameSite(href) {
     try { return new URL(href, location.href).hostname === location.hostname; } catch (e) { return false; }
   }
+  // Tất cả tổ tiên đang "nổi" (từ trong ra ngoài)
+  function floatingChain(el) {
+    const anc = [];
+    for (let n = el; n && n.nodeType === 1 && !SAFE_TAGS.test(n.tagName); n = n.parentElement) anc.push(n);
+    const styles = anc.map((n) => getComputedStyle(n));
+    const fixedIdx = styles.findIndex((cs) => cs.position === 'fixed' || cs.position === 'sticky');
+    const out = [];
+    anc.forEach((n, i) => {
+      const cs = styles[i];
+      const z = parseInt(cs.zIndex, 10) || 0;
+      // khung absolute nằm BÊN TRONG một lớp fixed cũng là khung nổi
+      if (cs.position === 'fixed' || cs.position === 'sticky' || (cs.position === 'absolute' && (z >= 50 || (fixedIdx > i)))) out.push(n);
+    });
+    return out;
+  }
+  function hasSiteLinks(el) {
+    return [...el.querySelectorAll('a[href]')].some((a) => sameSite(a.getAttribute('href') || a.href)) ||
+      (el.matches('a[href]') && sameSite(el.getAttribute('href')));
+  }
   function floatingRoot(el) {
     // Tìm tổ tiên cao nhất đang "nổi" (fixed/sticky, hoặc absolute có z-index cao)
     let found = null;
@@ -478,7 +497,7 @@
     return found;
   }
   // Popup lừa đảo giả làm ô xác minh / đăng nhập / "bấm Cho phép"
-  const SCAM_TEXT = /(xác minh (rằng )?bạn là người|tôi là con người|tôi không phải (là )?(người máy|robot)|bạn có phải là robot|i'?m not a robot|verify (that )?you are (a )?human|are you a robot|press allow|click allow|nhấn (nút )?["“]?cho phép|bấm (nút )?["“]?cho phép|để xác nhận bạn không phải)/i;
+  const SCAM_TEXT = /(chứng minh (rằng )?bạn (là|không phải) (người|robot)|hãy chứng minh bạn|xác nhận (rằng )?bạn là người|bạn là người thật|prove (that )?you('| a)re (a )?human|confirm (that )?you('| a)re (not a robot|human)|click ["“]?(ok|allow)["”]? to (continue|confirm)|xác minh (rằng )?bạn là người|tôi là con người|tôi không phải (là )?(người máy|robot)|bạn có phải là robot|i'?m not a robot|verify (that )?you are (a )?human|are you a robot|press allow|click allow|nhấn (nút )?["“]?cho phép|bấm (nút )?["“]?cho phép|để xác nhận bạn không phải)/i;
   // Đọc cả chữ giấu trong shadow DOM và iframe cùng nguồn
   function deepText(el, depth) {
     depth = depth || 0;
@@ -573,11 +592,15 @@
         const top = document.elementFromPoint(x, y);
         if (!top || seen.has(top)) continue;
         seen.add(top);
-        const root = floatingRoot(top);
+        const chain = floatingChain(top);
+        const root = chain[chain.length - 1];
         if (!root || roots.has(root)) continue;
         roots.add(root);
-        if (looksLikeAd(root)) {
-          root.style.setProperty('display', 'none', 'important');
+        // Xét cả khung bên trong (popup nằm trên lớp nền phủ kín màn hình)
+        const bad = looksLikeAd(root) || chain.slice(0, -1).some((c) => looksLikeAd(c));
+        if (bad) {
+          const target = hasSiteLinks(root) ? chain.find((c) => looksLikeAd(c)) || root : root;
+          target.style.setProperty('display', 'none', 'important');
           hiddenCount++;
           if (hiddenCount <= 3) toast('Đã ẩn quảng cáo nổi');
         }
