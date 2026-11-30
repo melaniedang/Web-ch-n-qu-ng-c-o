@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Chặn popup Shopee/TikTok Shop trên web đọc truyện
 // @namespace    chan-popup-shopee-tiktok
-// @version      1.9.0
+// @version      1.10.0
 // @description  Chặn các cú bấm bị cướp sang Shopee, TikTok Shop, Lazada: popup, nút "Close" giả, nút "Chương sau" bị gài link, tab mới tự bật, hình nổi (bóng, vợt...) đè lên truyện.
 // @updateURL    https://raw.githubusercontent.com/melaniedang/Web-ch-n-qu-ng-c-o/claude/block-mobile-ad-popups-yujame/chan-popup.user.js
 // @downloadURL  https://raw.githubusercontent.com/melaniedang/Web-ch-n-qu-ng-c-o/claude/block-mobile-ad-popups-yujame/chan-popup.user.js
@@ -17,7 +17,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '1.9.0';
+  const VERSION = '1.10.0';
   // Báo lỗi ra màn hình (để chụp gửi lại khi script không chạy được)
   function showBadge(msg, color) {
     const draw = () => {
@@ -530,8 +530,33 @@
       for (const n of nodes.slice(0, 400)) {
         const t = (n.childElementCount === 0 ? (n.textContent || '').trim() : '');
         if (t && CLOSE_GLYPH.test(t)) return true;
+        // dấu ✕ vẽ bằng CSS (::before / ::after)
+        if (n.childElementCount === 0 && !t && n.nodeType === 1) {
+          try {
+            for (const ps of ['::before', '::after']) {
+              const c = getComputedStyle(n, ps).content;
+              if (c && c !== 'none' && c !== 'normal' && /[×✕✖✗╳⨯]|"x"|"X"/.test(c)) return true;
+            }
+          } catch (e) {}
+        }
         const lab = (n.getAttribute && ((n.getAttribute('aria-label') || '') + ' ' + (n.getAttribute('title') || '') + ' ' + (typeof n.className === 'string' ? n.className : '') + ' ' + (n.id || ''))) || '';
         if (/(^|[\s_-])(close|dismiss|đóng|btn-x)([\s_-]|$)/i.test(lab)) return true;
+      }
+    }
+    return false;
+  }
+  // Nút "OK" kiểu hộp thoại giả: ĐƯỢC RỒI / Đồng ý / OK / Cho phép / Tiếp tục...
+  const OK_BTN = /^(được rồi|đồng ý|ok|okay|allow|cho phép|tiếp tục|continue|xác nhận|nhận ngay|nhận quà|claim|accept|got it|yes)[!.]?$/i;
+  function hasOkButton(el) {
+    const roots = [el];
+    if (el.shadowRoot) roots.push(el.shadowRoot);
+    [...el.querySelectorAll('*')].slice(0, 400).forEach((n) => n.shadowRoot && roots.push(n.shadowRoot));
+    for (const r of roots) {
+      const nodes = r === el ? [...el.querySelectorAll('*')] : [...r.querySelectorAll('*')];
+      for (const n of nodes.slice(0, 400)) {
+        if (!/^(BUTTON|A|DIV|SPAN|INPUT)$/.test(n.tagName)) continue;
+        const t = (n.tagName === 'INPUT' ? n.value : n.textContent || '').trim().replace(/\s+/g, ' ');
+        if (t.length > 0 && t.length <= 16 && OK_BTN.test(t)) return true;
       }
     }
     return false;
@@ -545,6 +570,13 @@
     // Giữ lại thanh menu, nút chuyển chương, ô tìm kiếm... của web
     if (el.matches('a[href]') && sameSite(el.getAttribute('href'))) return false;
     if ([...el.querySelectorAll('a[href]')].some((a) => sameSite(a.getAttribute('href') || a.href))) return false;
+    // Hộp thoại giả (cùng khuôn: icon + chữ + nút ĐƯỢC RỒI + ✕), đổi nội dung bao nhiêu cũng bắt
+    {
+      const rr = el.getBoundingClientRect();
+      const va = window.innerWidth * window.innerHeight;
+      if (rr.width * rr.height < va * 0.5 && hasOkButton(el) &&
+          (hasCloseMark(el) || deepQuery(el, 'img,svg,picture,canvas'))) return true;
+    }
     if (el.querySelector('input,select,textarea')) return false;
     // Banner kiểu "thông báo" (in-page push): khung nổi nhỏ + có nút ✕ + không có link của web
     {
@@ -594,8 +626,8 @@
         seen.add(top);
         const chain = floatingChain(top);
         const root = chain[chain.length - 1];
-        if (!root || roots.has(root)) continue;
-        roots.add(root);
+        if (!root || roots.has(chain[0]) || root.style.getPropertyValue('display') === 'none') continue;
+        roots.add(chain[0]);
         // Xét cả khung bên trong (popup nằm trên lớp nền phủ kín màn hình)
         const bad = looksLikeAd(root) || chain.slice(0, -1).some((c) => looksLikeAd(c));
         if (bad) {
