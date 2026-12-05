@@ -50,6 +50,7 @@ Mở `chan-popup.user.js`, thêm 1 dòng vào danh sách `BLOCKED`, ví dụ `/(
 7. Script của mạng quảng cáo popunder: danh sách đã biết + tự nhận diện domain rác (đuôi `.online`, `.xyz`, `.top`..., tên kiểu `aj1559`), script gắn `data-cfasync="false"`.
 
 ## Lịch sử cập nhật
+- 1.12.0: bắt được banner rất mỏng (cao ~20–30px) ở góc màn hình. Theo dõi trực tiếp mọi khung nổi mới chèn vào trang → bắt nhanh hơn, nhẹ máy hơn (mỗi lần quét ~5ms).
 - 1.11.0: ẩn quảng cáo video/iframe toàn màn hình. SỬA LỖI từ 1.9.0: không còn ẩn nhầm lớp nền, nút micro, nút hiện mật khẩu trong hộp tìm kiếm/đăng nhập của web.
 - 1.10.0: bắt hộp thoại quảng cáo giả theo KHUÔN (khung nổi + nút "ĐƯỢC RỒI/OK/Đồng ý" + ✕ hoặc ảnh) – đổi nội dung vẫn bị ẩn. Nhận dấu ✕ vẽ bằng CSS. Sửa lỗi bỏ sót popup nằm trên lớp nền.
 - 1.9.0: bắt popup giả "Hãy chứng minh bạn là người / ĐƯỢC RỒI" và popup nằm trên lớp nền phủ kín màn hình. Không đụng tới ô xác nhận thật của web (nằm trong nội dung chương).

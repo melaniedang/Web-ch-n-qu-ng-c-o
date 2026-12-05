@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Chặn popup Shopee/TikTok Shop trên web đọc truyện
 // @namespace    chan-popup-shopee-tiktok
-// @version      1.11.0
+// @version      1.12.0
 // @description  Chặn các cú bấm bị cướp sang Shopee, TikTok Shop, Lazada: popup, nút "Close" giả, nút "Chương sau" bị gài link, tab mới tự bật, hình nổi (bóng, vợt...) đè lên truyện.
 // @updateURL    https://raw.githubusercontent.com/melaniedang/Web-ch-n-qu-ng-c-o/claude/block-mobile-ad-popups-yujame/chan-popup.user.js
 // @downloadURL  https://raw.githubusercontent.com/melaniedang/Web-ch-n-qu-ng-c-o/claude/block-mobile-ad-popups-yujame/chan-popup.user.js
@@ -17,7 +17,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '1.11.0';
+  const VERSION = '1.12.0';
   // Báo lỗi ra màn hình (để chụp gửi lại khi script không chạy được)
   function showBadge(msg, color) {
     const draw = () => {
@@ -620,6 +620,62 @@
     return r.width * r.height < vArea * 0.6;
   }
   let hiddenCount = 0;
+  const chainCache = new WeakMap();
+  const okCache = new WeakMap();
+  // Danh sách khung nổi đã biết (thu thập khi phần tử được chèn / đổi style, và rà định kỳ)
+  const floatSet = new Set();
+  function isFloatingEl(n) {
+    try {
+      const cs = getComputedStyle(n);
+      const z = parseInt(cs.zIndex, 10) || 0;
+      return cs.position === 'fixed' || cs.position === 'sticky' || (cs.position === 'absolute' && z >= 50);
+    } catch (e) { return false; }
+  }
+  function collectFloating(n) {
+    if (!n || n.nodeType !== 1) return;
+    if (isFloatingEl(n)) floatSet.add(n);
+    const kids = n.getElementsByTagName ? n.getElementsByTagName('*') : [];
+    for (let i = 0; i < kids.length && i < 300; i++) if (isFloatingEl(kids[i])) floatSet.add(kids[i]);
+  }
+  let lastFullScan = 0;
+  function fullScan() {
+    if (!document.body) return;
+    lastFullScan = Date.now();
+    const all = document.body.getElementsByTagName('*');
+    for (let i = 0; i < all.length; i++) {
+      const n = all[i];
+      if (n.tagName === 'IMG' || n.tagName === 'SCRIPT' || n.tagName === 'STYLE' || n.tagName === 'BR') continue;
+      if (isFloatingEl(n)) floatSet.add(n);
+    }
+  }
+  function evalTop(top, ctx) {
+    if (!top || ctx.seen.has(top)) return;
+    ctx.seen.add(top);
+    let chain;
+    const cc = chainCache.get(top);
+    if (cc && ctx.now - cc.t < 3000) chain = cc.v;
+    else { chain = floatingChain(top); chainCache.set(top, { v: chain, t: ctx.now }); }
+    const root = chain[chain.length - 1];
+    if (!root || ctx.roots.has(chain[0]) || root.style.getPropertyValue('display') === 'none') return;
+    ctx.roots.add(chain[0]);
+    const rr = root.getBoundingClientRect();
+    if (rr.width < 1 || rr.height < 1) return; // đang ẩn sẵn
+    // Khung ngoài là giao diện của web (có ô nhập / link nội bộ: tìm kiếm, đăng nhập, menu) → không xét bên trong
+    const siteUI = hasSiteLinks(root) || !!root.querySelector('input:not([type=checkbox]),select,textarea');
+    const va = window.innerWidth * window.innerHeight;
+    const inner = siteUI ? [] : chain.slice(0, -1).filter((c) => {
+      const rc = c.getBoundingClientRect();
+      return rc.width * rc.height >= va * 0.03; // bỏ qua nút nhỏ (micro, hiện mật khẩu...)
+    });
+    // Khung đã xét là "không phải quảng cáo" → nhớ 4 giây cho nhẹ máy
+    const ok = okCache.get(root);
+    if (ok && ctx.now - ok < 4000) return;
+    const bad = looksLikeAd(root) || inner.some((c) => looksLikeAd(c));
+    if (!bad) { okCache.set(root, ctx.now); return; }
+    root.style.setProperty('display', 'none', 'important');
+    hiddenCount++;
+    if (hiddenCount <= 3) toast('Đã ẩn quảng cáo nổi');
+  }
   function hideFloaters() {
     if (!document.body) return;
     // Popup lừa đảo nằm trong iframe quảng cáo → ẩn cả khung
@@ -627,35 +683,20 @@
       document.documentElement.style.setProperty('display', 'none', 'important');
       return;
     }
+    const ctx = { seen: new Set(), roots: new Set(), now: Date.now() };
+    // 1) Các khung nổi đã biết (bắt được cả banner rất mỏng)
+    if (ctx.now - lastFullScan > 5000) fullScan();
+    for (const el of floatSet) {
+      if (!el.isConnected) { floatSet.delete(el); continue; }
+      evalTop(el, ctx);
+    }
+    // 2) Lưới dò thưa làm dự phòng
     const W = window.innerWidth, H = window.innerHeight;
-    const seen = new Set();
-    const roots = new Set();
     for (let ix = 0; ix <= 6; ix++) {
       for (let iy = 0; iy <= 10; iy++) {
         const x = Math.min(W - 2, Math.max(2, (W * ix) / 6));
         const y = Math.min(H - 2, Math.max(2, (H * iy) / 10));
-        const top = document.elementFromPoint(x, y);
-        if (!top || seen.has(top)) continue;
-        seen.add(top);
-        const chain = floatingChain(top);
-        const root = chain[chain.length - 1];
-        if (!root || roots.has(chain[0]) || root.style.getPropertyValue('display') === 'none') continue;
-        roots.add(chain[0]);
-        // Xét cả khung bên trong (popup nằm trên lớp nền phủ kín màn hình)
-        // Khung ngoài là giao diện của web (có ô nhập / link nội bộ: tìm kiếm, đăng nhập, menu) → không xét bên trong
-        const siteUI = hasSiteLinks(root) || !!root.querySelector('input:not([type=checkbox]),select,textarea');
-        const va = window.innerWidth * window.innerHeight;
-        const inner = siteUI ? [] : chain.slice(0, -1).filter((c) => {
-          const rc = c.getBoundingClientRect();
-          return rc.width * rc.height >= va * 0.03; // bỏ qua nút nhỏ (micro, hiện mật khẩu...)
-        });
-        const bad = looksLikeAd(root) || inner.some((c) => looksLikeAd(c));
-        if (bad) {
-          const target = root;
-          target.style.setProperty('display', 'none', 'important');
-          hiddenCount++;
-          if (hiddenCount <= 3) toast('Đã ẩn quảng cáo nổi');
-        }
+        evalTop(document.elementFromPoint(x, y), ctx);
       }
     }
   }
@@ -669,7 +710,11 @@
   setInterval(scheduleFloaters, 1200);
 
   let pending = false;
-  const mo = new MutationObserver(() => {
+  const mo = new MutationObserver((muts) => {
+    for (const m of muts) {
+      if (m.type === 'childList') m.addedNodes.forEach((n) => collectFloating(n));
+      else if (m.type === 'attributes' && (m.attributeName === 'style' || m.attributeName === 'class') && isFloatingEl(m.target)) floatSet.add(m.target);
+    }
     if (pending) return;
     pending = true;
     requestAnimationFrame(() => {
