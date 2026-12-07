@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Chặn popup Shopee/TikTok Shop trên web đọc truyện
 // @namespace    chan-popup-shopee-tiktok
-// @version      1.12.0
+// @version      1.13.0
 // @description  Chặn các cú bấm bị cướp sang Shopee, TikTok Shop, Lazada: popup, nút "Close" giả, nút "Chương sau" bị gài link, tab mới tự bật, hình nổi (bóng, vợt...) đè lên truyện.
 // @updateURL    https://raw.githubusercontent.com/melaniedang/Web-ch-n-qu-ng-c-o/claude/block-mobile-ad-popups-yujame/chan-popup.user.js
 // @downloadURL  https://raw.githubusercontent.com/melaniedang/Web-ch-n-qu-ng-c-o/claude/block-mobile-ad-popups-yujame/chan-popup.user.js
@@ -17,7 +17,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '1.12.0';
+  const VERSION = '1.13.0';
   // Báo lỗi ra màn hình (để chụp gửi lại khi script không chạy được)
   function showBadge(msg, color) {
     const draw = () => {
@@ -53,16 +53,25 @@
     /(^|\.)lzd\.co$/i,
     /(^|\.)tiki\.vn$/i,
     /(^|\.)ti\.ki$/i,
+    // Du lịch / đặt phòng (link affiliate)
+    /(^|\.)traveloka\.(com|vn)$/i,
+    /(^|\.)trvl\.ink$/i,
+    /(^|\.)agoda\.(com|vn)$/i,
+    /(^|\.)klook\.com$/i,
+    /(^|\.)trip\.com$/i,
+    // Mạng affiliate trung gian (link quảng cáo đi qua đây rồi mới tới shop)
+    /(^|\.)(isclix|accesstrade|atrk|involve|invl|invol|ecomobi|masoffer|adpia|cityads|admitad|ad\.admitad|alitems|clickbank|awin1|linksynergy|shareasale|tradedoubler|lnk\.bio|shorten\.asia|rutgon)\./i,
+    /(^|\.)(invl\.io|invol\.co|go\.isclix\.com|fast\.accesstrade\.com\.vn|bit\.ly\/shopee)$/i,
   ];
   // Các scheme mở thẳng app trên điện thoại
-  const BLOCKED_SCHEMES = /^(intent|shopeevn|shopee|snssdk\d*|tiktok|lazada|tikivn|market):/i;
+  const BLOCKED_SCHEMES = /^(intent|shopeevn|shopee|snssdk\d*|tiktok|lazada|tikivn|market|traveloka|agoda|klook|tiki):/i;
 
   function isBlocked(url) {
     if (!url) return false;
     const s = String(url).trim();
     if (BLOCKED_SCHEMES.test(s)) {
       // intent://...#Intent;package=com.shopee.vn;end → chỉ chặn khi trỏ tới app mua sắm/TikTok
-      if (/^intent:/i.test(s)) return /shopee|tiktok|musically|ss\.android|lazada|tiki/i.test(s);
+      if (/^intent:/i.test(s)) return /shopee|tiktok|musically|ss\.android|lazada|tiki|traveloka|agoda|klook/i.test(s);
       return true;
     }
     let host;

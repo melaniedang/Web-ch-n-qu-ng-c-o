@@ -116,6 +116,14 @@
 ||f8bet19.city^$document
 ||mcw88vi.club^$document
 
+! === Mạng affiliate trung gian ===
+||isclix.com^$document
+||invl.io^$document
+||invol.co^$document
+||atrk.me^$document
+||shorten.asia^$document
+||trvl.ink^$document
+
 ! === Shopee / TikTok Shop / Lazada affiliate: link rút gọn ===
 ||s.shopee.vn^$document
 ||shp.ee^$document
